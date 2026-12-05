@@ -18,6 +18,7 @@ const DEFAULT_MESSAGES = {
   fallback: "Sorry, I didn't understand that. Please choose one of the options.",
   unsupported: 'I can only read text messages and button taps for now.',
   error: 'Something went wrong on our side. Please type *menu* to start again.',
+  ended: 'Is there anything else we can help you with? Type *menu* to see the options.',
   inputTooShort: 'Please type a little more.',
   invalidEmail: 'Please type a valid email address, like name@example.com.',
   invalidPhone: 'Please type a valid phone number with country code, like +91 98765 43210.',
@@ -114,6 +115,9 @@ class FlowEngine {
           session.vars[current.saveAs] = INPUT_CHECKS[current.validate || 'text'](typed).slice(0, current.maxLength || 1000);
           target = current.next;
         }
+      } else if (!current && session.ended) {
+        // The flow finished on a "stop here" node: do not restart, just offer help.
+        out.push({ type: 'text', text: fill(this.text.ended, session.vars) });
       } else if (!current) {
         target = this.flow.start; // first message ever (or session expired): show the start menu
       } else {
@@ -146,6 +150,12 @@ class FlowEngine {
   // Walks from a node until it reaches one that waits for the user.
   async run(startId, session, userId, out) {
     let id = startId;
+    session.ended = false;
+    // A node with no "next" is a stop: the chat ends there instead of going back to the menu.
+    const follow = (next) => {
+      if (!next) { session.ended = true; session.node = null; }
+      return next || null;
+    };
     for (let hops = 0; id; hops++) {
       if (hops > 25) throw new Error(`Flow loop detected near node "${id}"`);
       const node = this.flow.nodes[id];
@@ -155,7 +165,7 @@ class FlowEngine {
       switch (node.type) {
         case 'message':
           out.push({ type: 'text', text });
-          id = node.next;
+          id = follow(node.next);
           break;
         case 'input':
           out.push({ type: 'text', text });
@@ -169,7 +179,7 @@ class FlowEngine {
             caption: node.caption ? fill(node.caption, session.vars) : undefined,
             filename: node.filename ? fill(node.filename, session.vars) : undefined,
           });
-          id = node.next;
+          id = follow(node.next);
           break;
         case 'template':
           out.push({
@@ -178,7 +188,7 @@ class FlowEngine {
             language: node.language,
             params: (node.params || []).map((p) => fill(p, session.vars)),
           });
-          id = node.next;
+          id = follow(node.next);
           break;
         case 'buttons': {
           // WhatsApp shows at most 3 buttons per message, so longer menus go out as several
@@ -212,7 +222,7 @@ class FlowEngine {
           try {
             const result = await this.actions[node.action]({ userId, vars: session.vars, params: node.params || {} });
             if (result && typeof result === 'object') Object.assign(session.vars, result);
-            id = node.next;
+            id = follow(node.next);
           } catch (err) {
             this.logger.error(`Action "${node.action}" failed:`, err.message);
             if (node.onError) {

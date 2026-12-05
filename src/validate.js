@@ -50,7 +50,7 @@ function validateFlow(flow, actions = {}) {
     switch (node.type) {
       case 'message':
         len(at, node.text, LIMITS.plainText);
-        ref(`${at} next`, node.next);
+        if (node.next) ref(`${at} next`, node.next); // no "next" = stop here
         break;
       case 'input':
         len(at, node.text, LIMITS.plainText);
@@ -66,11 +66,11 @@ function validateFlow(flow, actions = {}) {
           errors.push(`${at}: "url" must be a public https:// link`);
         if (node.caption && node.caption.length > LIMITS.caption)
           errors.push(`${at}: caption is ${node.caption.length} chars, WhatsApp max is ${LIMITS.caption}`);
-        ref(`${at} next`, node.next);
+        if (node.next) ref(`${at} next`, node.next);
         break;
       case 'action':
         if (!actions[node.action]) errors.push(`${at}: action "${node.action}" is not in src/actions`);
-        ref(`${at} next`, node.next);
+        if (node.next) ref(`${at} next`, node.next);
         if (node.onError) ref(`${at} onError`, node.onError);
         if (node.action === 'setTicket') {
           const { desk, type } = node.params || {};
@@ -88,7 +88,7 @@ function validateFlow(flow, actions = {}) {
           errors.push(`${at}: template "name" must be the approved template name (lowercase, digits, _)`);
         if (!node.language) errors.push(`${at}: template needs "language", e.g. "en_US" or "en"`);
         if (node.params && !Array.isArray(node.params)) errors.push(`${at}: "params" must be a list of texts`);
-        ref(`${at} next`, node.next);
+        if (node.next) ref(`${at} next`, node.next);
         break;
       case 'buttons':
       case 'list': {

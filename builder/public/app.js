@@ -102,11 +102,11 @@ function outs(node) {
   }
   if (node.type === 'action') {
     return [
-      { key: 'next', label: 'then', target: node.next, kind: 'next' },
+      { key: 'next', label: node.next ? 'then' : 'then (stop)', target: node.next, kind: 'next' },
       { key: 'onError', label: 'on error', target: node.onError, kind: 'err' },
     ];
   }
-  return [{ key: 'next', label: 'then', target: node.next, kind: 'next' }];
+  return [{ key: 'next', label: node.next ? 'then' : 'then (stop)', target: node.next, kind: 'next' }];
 }
 
 function defaultNode(type) {
@@ -468,9 +468,9 @@ function textArea(value, onInput, max, rows = 4) {
   return max ? counted(el, max) : el;
 }
 
-function targetSelect(value, onChange, allowEmpty = false) {
+function targetSelect(value, onChange, allowEmpty = false, emptyLabel = '— none —') {
   const sel = h('select', {},
-    allowEmpty ? h('option', { value: '' }, '— none —') : !value ? h('option', { value: '' }, '— choose —') : null,
+    allowEmpty ? h('option', { value: '' }, emptyLabel) : !value ? h('option', { value: '' }, '— choose —') : null,
     nodeIds().map((id) => h('option', { value: id }, id + (S.flow.start === id ? '  ★' : ''))),
     h('option', { value: '__new' }, '+ New node…'));
   sel.value = value && S.flow.nodes[value] ? value : '';
@@ -536,7 +536,7 @@ function nodePanel(id) {
       break;
     case 'message':
       els.push(field('Message text', textArea(node.text, (v) => { node.text = v; markChanged(); }, LIMITS.plainText), textHint));
-      els.push(field('Then go to', targetSelect(node.next, (v) => { node.next = v; })));
+      els.push(field('Then go to', targetSelect(node.next, (v) => { if (v) node.next = v; else delete node.next; }, true, '■ Stop here (end of chat)')));
       break;
     case 'media':
       els.push(field('File type', h('select', { value: node.mediaType, onchange: (e) => { node.mediaType = e.target.value; markChanged({ inspector: true }); } },
@@ -549,7 +549,7 @@ function nodePanel(id) {
       if (node.mediaType === 'document') {
         els.push(field('File name shown to user (optional)', textInput(node.filename, (v) => { if (v) node.filename = v; else delete node.filename; markChanged(); }, null, 'Brochure.pdf')));
       }
-      els.push(field('Then go to', targetSelect(node.next, (v) => { node.next = v; })));
+      els.push(field('Then go to', targetSelect(node.next, (v) => { if (v) node.next = v; else delete node.next; }, true, '■ Stop here (end of chat)')));
       break;
     case 'input': {
       const kind = node.validate || 'text';
@@ -578,7 +578,7 @@ function nodePanel(id) {
       'Functions in src/actions/index.js. Their returned fields become {{fields}}.'));
       if (node.action === 'setTicket') els.push(...ticketFields(node));
       else els.push(field('Params (JSON, optional)', paramsEditor(node), 'Passed to the action as params.'));
-      els.push(field('Then go to', targetSelect(node.next, (v) => { node.next = v; })));
+      els.push(field('Then go to', targetSelect(node.next, (v) => { if (v) node.next = v; else delete node.next; }, true, '■ Stop here (end of chat)')));
       els.push(field('If it fails, go to (optional)', targetSelect(node.onError, (v) => { if (v) node.onError = v; else delete node.onError; }, true)));
       break;
     case 'template':
@@ -588,7 +588,7 @@ function nodePanel(id) {
       els.push(field('Body parameters (one per line)', textArea((node.params || []).join('\n'),
         (v) => { node.params = v.split('\n').filter((l) => l.trim() !== ''); markChanged(); }, null, 3),
       'Fill {{1}}, {{2}}… of the template in order. Saved answers work here too: {{name}}.'));
-      els.push(field('Then go to', targetSelect(node.next, (v) => { node.next = v; })));
+      els.push(field('Then go to', targetSelect(node.next, (v) => { if (v) node.next = v; else delete node.next; }, true, '■ Stop here (end of chat)')));
       break;
   }
   els.push(h('hr'), h('button', { class: 'danger', onclick: () => deleteNode(id) }, 'Delete node'));
@@ -694,7 +694,8 @@ function settingsPanel() {
   els.push(h('h3', {}, 'Bot messages'),
     msg('fallback', 'When the bot does not understand'),
     msg('unsupported', 'When the user sends a photo, voice note…'),
-    msg('error', 'When an action fails'));
+    msg('error', 'When an action fails'),
+    msg('ended', 'After a "Stop here" node, when the user writes again'));
 
   els.push(h('h3', {}, 'Problems'), h('div', { id: 'problems' }));
   setTimeout(renderProblems);
