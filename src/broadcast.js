@@ -38,7 +38,8 @@ function parseNumbers(text, countryCode = '91') {
   return { valid, invalid, duplicates };
 }
 
-function checkTemplate({ template, language, params }) {
+function checkTemplate({ template, language, params, headerImage }) {
+  if (headerImage && !/^https:\/\/\S{1,2000}$/.test(headerImage)) return 'Header image must be an https:// link';
   if (!/^[a-z0-9_]{1,512}$/.test(template || '')) return 'Template name: lowercase letters, digits and _ only';
   if (!/^[a-zA-Z_]{2,10}$/.test(language || '')) return 'Language code is not valid (e.g. en, en_US, hi)';
   if (!Array.isArray(params) || params.length > 10) return 'Up to 10 template values';
@@ -81,7 +82,7 @@ function createBroadcaster({ wa, logger = console }) {
     logger.log(`Broadcast ${job.id} ${job.state}: ${job.sent} sent, ${job.failed} failed`);
   }
 
-  function start({ numbers, template, language, params }) {
+  function start({ numbers, template, language, params, headerImage }) {
     if (running && running.state === 'running') throw new Error('A broadcast is already running');
     if (!numbers.length) throw new Error('No valid numbers');
     if (numbers.length > MAX_NUMBERS) throw new Error(`Up to ${MAX_NUMBERS} numbers per broadcast`);
@@ -94,7 +95,7 @@ function createBroadcaster({ wa, logger = console }) {
       sent: 0,
       failed: 0,
       numbers,
-      message: { type: 'template', name: template, language, params: params.map((p) => cleanParam(p)) },
+      message: { type: 'template', name: template, language, params: params.map((p) => cleanParam(p)), headerImage: headerImage || undefined },
       startedAt: new Date().toISOString(),
     };
     jobs.set(job.id, job);

@@ -38,10 +38,17 @@
 
     <div class="box">
       <h2>2. Template</h2>
+      <label for="preset">Select template</label>
+      <select id="preset">
+        <option value="gdn_welcome">gdn_welcome (image header)</option>
+        <option value="">Other…</option>
+      </select>
       <div class="row">
         <div><label for="tpl">Template name</label><input type="text" id="tpl" placeholder="e.g. holiday_notice"></div>
         <div><label for="lang">Language code</label><input type="text" id="lang" value="en"></div>
       </div>
+      <label for="img">Header image link</label>
+      <input type="text" id="img" placeholder="https://… (only if the template has an image header)">
       <label for="params">Body values: one per line, for {{1}}, {{2}}…</label>
       <textarea id="params" placeholder="Leave empty if the template has no variables"></textarea>
       <div class="hint">The same values go to everyone. Use the exact name and language shown in WhatsApp Manager.</div>
@@ -63,6 +70,20 @@ const $ = (id) => document.getElementById(id);
 let fileText = '';
 let count = 0;
 let jobId = null;
+
+// Approved templates. Add one here to show it in "Select template".
+const TEMPLATES = {
+  gdn_welcome: { language: 'en', headerImage: 'https://app.gdn.int/files/gdn-pfp-bloom-ezgif.com-apng-maker.png', params: '' },
+};
+function applyPreset() {
+  const t = TEMPLATES[$('preset').value];
+  $('tpl').value = t ? $('preset').value : '';
+  $('lang').value = t ? t.language : 'en';
+  $('img').value = t ? t.headerImage : '';
+  $('params').value = t ? t.params : '';
+}
+$('preset').addEventListener('change', applyPreset);
+applyPreset();
 
 async function api(url, body) {
   const res = await fetch(url, body === undefined ? {} : {
@@ -103,10 +124,11 @@ $('sendBtn').addEventListener('click', async () => {
   const template = $('tpl').value.trim();
   const language = $('lang').value.trim();
   const params = $('params').value.split('\n').map((s) => s.trim()).filter(Boolean);
+  const headerImage = $('img').value.trim();
   if (!template) return alert('Enter the template name.');
   if (!confirm(`Send template "${template}" (${language}) to ${count} number(s)?\n\nThis sends real WhatsApp messages and cannot be undone.`)) return;
   try {
-    const r = await api('/api/broadcast', { text: fileText, countryCode: $('cc').value, template, language, params });
+    const r = await api('/api/broadcast', { text: fileText, countryCode: $('cc').value, template, language, params, headerImage });
     jobId = r.id;
     $('sendBtn').disabled = true;
     $('stopBtn').hidden = false;

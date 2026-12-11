@@ -18,6 +18,16 @@ function createWhatsAppClient({ token, phoneNumberId, version = 'v23.0', logger 
     return res.json();
   }
 
+  // Header image (by public URL) and body values, when the template has them.
+  function templateComponents(msg) {
+    const components = [];
+    if (msg.headerImage)
+      components.push({ type: 'header', parameters: [{ type: 'image', image: { link: msg.headerImage } }] });
+    if (msg.params && msg.params.length)
+      components.push({ type: 'body', parameters: msg.params.map((text) => ({ type: 'text', text })) });
+    return components;
+  }
+
   function toPayload(to, msg) {
     const base = { messaging_product: 'whatsapp', recipient_type: 'individual', to };
     switch (msg.type) {
@@ -64,9 +74,7 @@ function createWhatsAppClient({ token, phoneNumberId, version = 'v23.0', logger 
           template: {
             name: msg.name,
             language: { code: msg.language },
-            ...(msg.params && msg.params.length
-              ? { components: [{ type: 'body', parameters: msg.params.map((text) => ({ type: 'text', text })) }] }
-              : {}),
+            ...(templateComponents(msg).length ? { components: templateComponents(msg) } : {}),
           },
         };
       case 'media': {

@@ -129,12 +129,12 @@ app.post('/api/broadcast/check', (req, res) => {
 });
 
 app.post('/api/broadcast', (req, res) => {
-  const { text, countryCode, template, language = 'en', params = [] } = req.body;
-  const problem = checkTemplate({ template, language, params });
+  const { text, countryCode, template, language = 'en', params = [], headerImage = '' } = req.body;
+  const problem = checkTemplate({ template, language, params, headerImage });
   if (problem) throw fail(400, problem);
   const { valid } = parseNumbers(text, countryCode);
   try {
-    res.json({ id: getBroadcaster().start({ numbers: valid, template, language, params }) });
+    res.json({ id: getBroadcaster().start({ numbers: valid, template, language, params, headerImage }) });
   } catch (err) {
     throw err.status ? err : fail(400, err.message);
   }
