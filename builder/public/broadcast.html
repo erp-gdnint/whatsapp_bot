@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Broadcast</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body { display: block; overflow: auto; }
+    .wrap { max-width: 640px; margin: 24px auto; padding: 0 16px; }
+    .box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    .box h2 { font-size: 15px; margin: 0 0 12px; }
+    label { display: block; font-weight: 600; margin: 10px 0 4px; }
+    .row { display: flex; gap: 12px; }
+    .row > div { flex: 1; }
+    .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .ok { color: var(--ok); } .bad { color: var(--danger); } .warn { color: var(--warn); }
+    .bar { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; margin: 10px 0; }
+    .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+    ul.invalid { margin: 6px 0 0; padding-left: 18px; max-height: 140px; overflow: auto; font-size: 12px; }
+    .actions { display: flex; gap: 8px; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1 style="font-size:20px">Broadcast a template</h1>
+    <p class="hint">Sends real WhatsApp messages. Only an <b>approved</b> template can reach people who have not messaged the bot in the last 24 hours.</p>
+
+    <div class="box">
+      <h2>1. Numbers</h2>
+      <label for="file">Upload a .txt file, one number per line</label>
+      <input type="file" id="file" accept=".txt,text/plain">
+      <label for="cc">Country code for 10-digit numbers</label>
+      <input type="text" id="cc" value="91" style="width:100px">
+      <div class="hint">9876543210 becomes 919876543210. Numbers that already have a country code are kept.</div>
+      <div id="check" style="margin-top:10px"></div>
+    </div>
+
+    <div class="box">
+      <h2>2. Template</h2>
+      <div class="row">
+        <div><label for="tpl">Template name</label><input type="text" id="tpl" placeholder="e.g. holiday_notice"></div>
+        <div><label for="lang">Language code</label><input type="text" id="lang" value="en"></div>
+      </div>
+      <label for="params">Body values: one per line, for {{1}}, {{2}}…</label>
+      <textarea id="params" placeholder="Leave empty if the template has no variables"></textarea>
+      <div class="hint">The same values go to everyone. Use the exact name and language shown in WhatsApp Manager.</div>
+    </div>
+
+    <div class="box">
+      <h2>3. Send</h2>
+      <div id="status" class="hint">Upload a file to begin.</div>
+      <div class="bar"><div id="bar"></div></div>
+      <div class="actions">
+        <button id="sendBtn" disabled>Send</button>
+        <button id="stopBtn" class="danger" hidden>Stop</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let fileText = '';
+let count = 0;
+let jobId = null;
+
+async function api(url, body) {
+  const res = await fetch(url, body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+async function check() {
+  if (!fileText) return;
+  const r = await api('/api/broadcast/check', { text: fileText, countryCode: $('cc').value });
+  count = r.count;
+  let html = `<div class="${count ? 'ok' : 'bad'}"><b>${count}</b> valid number(s)</div>`;
+  if (r.duplicates) html += `<div class="warn">${r.duplicates} duplicate(s) skipped</div>`;
+  if (count > r.max) html += `<div class="bad">Too many: the limit is ${r.max} per broadcast</div>`;
+  if (r.invalidCount) {
+    html += `<div class="bad">${r.invalidCount} invalid line(s) skipped:</div><ul class="invalid">` +
+      r.invalid.map((x) => `<li>Line ${x.line}: ${esc(x.value)}</li>`).join('') + '</ul>';
+  }
+  if (r.sample.length) html += `<div class="hint">First: ${r.sample.map(esc).join(', ')}</div>`;
+  $('check').innerHTML = html;
+  $('sendBtn').disabled = !count || count > r.max || jobId !== null;
+  $('status').textContent = count ? `Ready to send to ${count} number(s).` : 'No valid numbers.';
+}
+
+$('file').addEventListener('change', async () => {
+  const f = $('file').files[0];
+  fileText = f ? await f.text() : '';
+  check().catch((e) => ($('check').innerHTML = `<div class="bad">${esc(e.message)}</div>`));
+});
+$('cc').addEventListener('change', () => check());
+
+$('sendBtn').addEventListener('click', async () => {
+  const template = $('tpl').value.trim();
+  const language = $('lang').value.trim();
+  const params = $('params').value.split('\n').map((s) => s.trim()).filter(Boolean);
+  if (!template) return alert('Enter the template name.');
+  if (!confirm(`Send template "${template}" (${language}) to ${count} number(s)?\n\nThis sends real WhatsApp messages and cannot be undone.`)) return;
+  try {
+    const r = await api('/api/broadcast', { text: fileText, countryCode: $('cc').value, template, language, params });
+    jobId = r.id;
+    $('sendBtn').disabled = true;
+    $('stopBtn').hidden = false;
+    poll();
+  } catch (e) {
+    $('status').innerHTML = `<span class="bad">${esc(e.message)}</span>`;
+  }
+});
+
+$('stopBtn').addEventListener('click', () => jobId && api(`/api/broadcast/${jobId}/stop`, {}));
+
+async function poll() {
+  const j = await api(`/api/broadcast/${jobId}`);
+  const done = j.sent + j.failed;
+  $('bar').style.width = `${(100 * done) / j.total}%`;
+  let html = `${done} / ${j.total} — <span class="ok">${j.sent} sent</span>, <span class="${j.failed ? 'bad' : ''}">${j.failed} failed</span>`;
+  if (j.lastError) html += `<div class="bad">Last error: ${esc(j.lastError)}</div>`;
+  if (j.state !== 'running') {
+    html = `<b>${esc(j.state.toUpperCase())}</b> — ` + html;
+    if (j.stopReason) html += `<div class="bad">${esc(j.stopReason)}</div>`;
+    if (j.logFile) html += `<div class="hint">Per-number results: ${esc(j.logFile)}</div>`;
+    $('status').innerHTML = html;
+    $('stopBtn').hidden = true;
+    jobId = null;
+    return;
+  }
+  $('status').innerHTML = html;
+  setTimeout(poll, 1000);
+}
+</script>
+</body>
+</html>

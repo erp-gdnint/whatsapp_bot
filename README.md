@@ -59,6 +59,16 @@ Then open http://localhost:3100. The builder listens on your own computer only, 
 - **Save (Ctrl+S):** writes `flows/<name>.json` and keeps the previous version in `flows/.backup/`. A running bot reloads the file automatically; no restart needed.
 - **Links to start:** "Main menu" links to the start node are hidden to keep the canvas readable. Select a node, or tick *Show links to start*, to see them.
 
+### Broadcast a template to a list of numbers
+
+In the builder, click **Broadcast** (or open http://localhost:3100/broadcast.html).
+
+1. Upload a `.txt` file with one number per line. Spaces, dashes and a leading `+` are removed, a 10-digit number gets the country code (default `91`), and duplicates and invalid lines are skipped and listed.
+2. Enter the approved template name, its language code, and the body values for `{{1}}`, `{{2}}`… (the same for everyone).
+3. Click **Send** and confirm. The builder sends about 4 messages a second, shows progress, and stops by itself after 5 failures in a row (for example a wrong template name or an expired token).
+
+Results for each number go to `data/broadcasts/<id>.csv`. "Sent" means Meta accepted the message. A number that is not on WhatsApp can still fail later, and the bot does not record that. Meta also limits how many new people a number can message each day (from 250 on a new number). Send only to people who agreed to hear from you, because blocks and reports lower the number's quality rating. The builder needs `WHATSAPP_TOKEN` and `PHONE_NUMBER_ID` in `.env` to send.
+
 ### Flow JSON reference
 
 Every screen is a node, and each option's `id` is the name of the next node.

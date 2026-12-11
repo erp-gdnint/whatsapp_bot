@@ -51,6 +51,9 @@ input[type=text], input[type=number], select, textarea {
 textarea { resize: vertical; min-height: 64px; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
 
+a.navlink { color: var(--accent); text-decoration: none; padding: 6px 8px; }
+a.navlink:hover { text-decoration: underline; }
+
 /* Header */
 header {
   display: flex;

@@ -11,6 +11,8 @@ const { validateFlow } = require('../src/validate');
 const { FlowEngine } = require('../src/engine');
 const { MemoryStore } = require('../src/store');
 const actions = require('../src/actions');
+const { createWhatsAppClient } = require('../src/whatsapp');
+const { parseNumbers, checkTemplate, createBroadcaster, MAX_NUMBERS } = require('../src/broadcast');
 
 const FLOWS_DIR = path.join(__dirname, '..', 'flows');
 const BACKUP_DIR = path.join(FLOWS_DIR, '.backup');
@@ -105,6 +107,46 @@ app.post('/api/preview/reset', wrap(async (req, res) => {
   await previewStore.delete('builder-preview-' + String(req.body.sessionId || 'x').slice(0, 40));
   res.json({ ok: true });
 }));
+
+// Broadcast: send one approved template to every number in an uploaded .txt file.
+// These are real WhatsApp messages, unlike the preview chat.
+let broadcaster = null;
+const getBroadcaster = () => {
+  if (broadcaster) return broadcaster;
+  if (!process.env.WHATSAPP_TOKEN || !process.env.PHONE_NUMBER_ID)
+    throw fail(500, 'WHATSAPP_TOKEN and PHONE_NUMBER_ID must be set in .env to send');
+  const wa = createWhatsAppClient({
+    token: process.env.WHATSAPP_TOKEN,
+    phoneNumberId: process.env.PHONE_NUMBER_ID,
+    version: process.env.GRAPH_API_VERSION || 'v23.0',
+  });
+  return (broadcaster = createBroadcaster({ wa }));
+};
+
+app.post('/api/broadcast/check', (req, res) => {
+  const { valid, invalid, duplicates } = parseNumbers(req.body.text, req.body.countryCode);
+  res.json({ count: valid.length, sample: valid.slice(0, 5), invalid: invalid.slice(0, 50), invalidCount: invalid.length, duplicates, max: MAX_NUMBERS });
+});
+
+app.post('/api/broadcast', (req, res) => {
+  const { text, countryCode, template, language = 'en', params = [] } = req.body;
+  const problem = checkTemplate({ template, language, params });
+  if (problem) throw fail(400, problem);
+  const { valid } = parseNumbers(text, countryCode);
+  try {
+    res.json({ id: getBroadcaster().start({ numbers: valid, template, language, params }) });
+  } catch (err) {
+    throw err.status ? err : fail(400, err.message);
+  }
+});
+
+app.get('/api/broadcast/:id', (req, res) => {
+  const job = getBroadcaster().status(req.params.id);
+  if (!job) throw fail(404, 'Broadcast not found');
+  res.json(job);
+});
+
+app.post('/api/broadcast/:id/stop', (req, res) => res.json({ ok: getBroadcaster().stop(req.params.id) }));
 
 app.use((err, _req, res, _next) => {
   if (!err.status) console.error(err);
